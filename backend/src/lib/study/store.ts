@@ -83,7 +83,7 @@ export async function putAnswerLog(
 // 日別・周回別・累計の集計を加算する。日別の解答数（加算後）を返す
 export async function addAnswerStats(
   sub: string,
-  p: { date: string; cycle: number; type: QuestionType; correct: boolean; now: string },
+  p: { date: string; cycle: number; type: QuestionType; correct: boolean; past: boolean; now: string },
 ): Promise<number> {
   const c = p.correct ? 1 : 0;
   const day = await ddb.send(
@@ -115,8 +115,14 @@ export async function addAnswerStats(
     new UpdateCommand({
       TableName: TABLE_NAME,
       Key: keys.userProfile(sub),
-      UpdateExpression: "ADD stats.#t.#total :one, stats.#t.#correct :c SET lastStudiedAt = :now",
-      ExpressionAttributeNames: { "#t": p.type, "#total": "total", "#correct": "correct" },
+      // 過去問だけの累計は、過去問を入れる前のプロフィールにも足せるよう、入れ子にせず past_{形式}_total に持つ
+      UpdateExpression: `ADD stats.#t.#total :one, stats.#t.#correct :c${p.past ? ", #pt :one, #pc :c" : ""} SET lastStudiedAt = :now`,
+      ExpressionAttributeNames: {
+        "#t": p.type,
+        "#total": "total",
+        "#correct": "correct",
+        ...(p.past ? { "#pt": `past_${p.type}_total`, "#pc": `past_${p.type}_correct` } : {}),
+      },
       ExpressionAttributeValues: { ":one": 1, ":c": c, ":now": p.now },
     }),
   );

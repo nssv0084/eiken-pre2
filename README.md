@@ -1,6 +1,6 @@
 # 英検準2級トレーニング
 
-個人塾向けの英検準2級（筆記）学習 Web アプリ。
+家族向けの英検準2級（筆記）学習 Web アプリ。
 
 - 要件: [docs/requirements.md](docs/requirements.md)
 - 画面一覧: [docs/screens.md](docs/screens.md)

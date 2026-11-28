@@ -6,4 +6,9 @@ cdk.out/
 !.env.example
 frontend/public/config.json
 
+# 過去問のデータと音声はリポジトリに入れない（NFR-08）
+eiken_pre2*.json
+eiken_pre2*.csv
+*.mp3
+
 .claude/settings.local.json

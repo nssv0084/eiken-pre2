@@ -139,6 +139,8 @@ const SettingsRequest = z.object({
   usdJpy: z.number().min(50).max(400),
   inactiveAlertDays: z.number().int().min(1).max(30),
   stockAlertDays: z.number().int().min(1).max(60).optional(),
+  pastRatio: z.number().min(0).max(1).optional(),
+  pre2plusShare: z.number().min(0).max(1).optional(),
 });
 
 export async function getSettingsForAdmin() {

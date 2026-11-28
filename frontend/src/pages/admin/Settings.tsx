@@ -53,6 +53,8 @@ export function Settings() {
           usdJpy: settings.usdJpy,
           inactiveAlertDays: settings.inactiveAlertDays,
           stockAlertDays: settings.stockAlertDays,
+          pastRatio: settings.pastRatio,
+          pre2plusShare: settings.pre2plusShare,
         }),
       "設定を保存しました",
     );
@@ -113,6 +115,26 @@ export function Settings() {
               max={60}
               value={settings.stockAlertDays}
               onChange={(e) => setSettings({ ...settings, stockAlertDays: Number(e.target.value) })}
+            />
+          </label>
+          <label className="field">
+            <span>過去問の比率（%）。今日の学習の各形式のうち、過去問にする割合。過去問が足りなければAI問題で埋めます</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={Math.round(settings.pastRatio * 100)}
+              onChange={(e) => setSettings({ ...settings, pastRatio: Number(e.target.value) / 100 })}
+            />
+          </label>
+          <label className="field">
+            <span>準2級プラスの割合（%）。過去問のうち、準2級プラスの過去問にする割合（端数は切り捨て）</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={Math.round(settings.pre2plusShare * 100)}
+              onChange={(e) => setSettings({ ...settings, pre2plusShare: Number(e.target.value) / 100 })}
             />
           </label>
         </div>

@@ -1,7 +1,16 @@
-import { QUESTION_TYPE_LABELS, QUESTION_TYPES, type CurriculumProgress, type DailyStat, type QuestionType, type TypeStat } from "../../../shared/types";
+import {
+  QUESTION_TYPE_LABELS,
+  QUESTION_TYPES,
+  type CurriculumProgress,
+  type DailyStat,
+  type QuestionType,
+  type SourceStat,
+  type TypeStat,
+} from "../../../shared/types";
 
 export interface StatsData {
   stats: Record<QuestionType, TypeStat>;
+  bySource: Record<QuestionType, SourceStat>;
   cycles: { cycle: number; stats: Record<QuestionType, TypeStat> }[];
   daily: DailyStat[];
   reviewQueue: number;
@@ -10,6 +19,8 @@ export interface StatsData {
 }
 
 const rate = (s?: TypeStat) => (s && s.total > 0 ? Math.round((s.correct / s.total) * 100) : undefined);
+// 答えた数が0の組み合わせは「未」（DSH-05）
+const sourceRate = (s: TypeStat) => (s.total > 0 ? `${rate(s)}%（${s.correct}/${s.total}）` : "未");
 
 export function StatsView({ data }: { data: StatsData }) {
   const days = data.daily.slice(-14);
@@ -53,6 +64,12 @@ export function StatsView({ data }: { data: StatsData }) {
               <div className="meter">
                 <div className="meter-fill" style={{ width: `${r ?? 0}%` }} />
               </div>
+              {r !== undefined && data.bySource && (
+                <div className="row small muted" style={{ gap: "1rem" }}>
+                  <span>過去問 {sourceRate(data.bySource[t].past)}</span>
+                  <span>AI問題 {sourceRate(data.bySource[t].ai)}</span>
+                </div>
+              )}
             </div>
           );
         })}

@@ -29,13 +29,15 @@ export function StockForecastCard({ forecast, leadName }: { forecast: Forecast |
       <p className="muted small">
         いちばん進んでいる{leadName ? ` ${leadName} さん` : "生徒"}（{forecast.lead.cycle}周目 {forecast.lead.day}日目）を基準に、毎日1日分ずつ進めた場合の数字です。
         {forecast.upperBound && " 2周目以降は前の周の問題の再利用を見込んでいないため、実際の不足はこれより少なくなります。"}
+        見通しはAI問題の在庫だけで、すべてAI問題で進める場合の数字です（過去問の分だけ、実際の不足は少なくなります）。
       </p>
       <div className="table-scroll">
         <table className="table">
           <thead>
             <tr>
               <th>形式</th>
-              <th>在庫</th>
+              <th>AI問題の在庫</th>
+              <th>過去問</th>
               <th>あと何日分</th>
               <th>足りない数</th>
               <th>作る数の目安</th>
@@ -49,6 +51,7 @@ export function StockForecastCard({ forecast, leadName }: { forecast: Forecast |
                   {FORECAST_LABELS[f.type]}
                 </td>
                 <td>{f.deliverable}</td>
+                <td>{f.past || "-"}</td>
                 <td className={f.warn ? "error" : undefined}>{f.daysLeft === null ? "周の終わりまで足りる" : `${f.daysLeft}日分`}</td>
                 <td>{f.shortage || "-"}</td>
                 <td>{f.suggested ? `${f.suggested}（${f.runs}回に分けて）` : "-"}</td>

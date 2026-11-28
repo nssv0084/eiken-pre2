@@ -10,6 +10,7 @@ import {
   CALIBRATION_TARGET,
   countItems,
   countItemsWithGenre,
+  countPastItems,
   getItem,
   getTeacherApprovedCount,
   incrementTeacherApproved,
@@ -55,18 +56,26 @@ export async function getStock() {
       ]),
     ),
   );
-  const [students, settings, dialogue] = await Promise.all([
+  const [students, settings, dialogue, pastCounts, pastDialogue] = await Promise.all([
     listProfiles("student"),
     getSettings(),
     countItemsWithGenre("pre2", "conversation", "approved", "dialogue"),
+    Promise.all(QUESTION_TYPES.map((t) => countPastItems("pre2", t))),
+    countPastItems("pre2", "conversation", "dialogue"),
   ]);
-  const deliverable = Object.fromEntries(QUESTION_TYPES.map((t) => [t, deliverableCount(stock[t])])) as Record<ForecastKey, number>;
+  const past = Object.fromEntries(QUESTION_TYPES.map((t, i) => [t, pastCounts[i]])) as Record<ForecastKey, number>;
   // 会話文の承認済みは短い会話と長い会話の合計なので、分けて見通す
+  past.dialogue = pastDialogue;
+  past.conversation -= pastDialogue;
+  const deliverable = Object.fromEntries(QUESTION_TYPES.map((t) => [t, deliverableCount(stock[t])])) as Record<ForecastKey, number>;
   deliverable.dialogue = dialogue;
   deliverable.conversation -= dialogue;
+  // 見通しはAI問題で計算する（STK-19）
+  for (const k of Object.keys(deliverable) as ForecastKey[]) deliverable[k] -= past[k];
   const forecast = buildForecast({
     grade: "pre2",
     deliverable,
+    past,
     progresses: students.map((s) => s.progress),
     alertDays: settings.stockAlertDays,
   });

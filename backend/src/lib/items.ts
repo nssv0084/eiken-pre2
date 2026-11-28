@@ -110,6 +110,32 @@ export async function countItems(grade: Grade, type: QuestionType, status: ItemS
   return count;
 }
 
+// 過去問を除いたあとも limit 件残るよう、多めに読む（過去問は1形式あたり数十件）
+const PAST_HEADROOM = 100;
+
+// 承認済みのうち過去問の数（ジャンルを指定すれば、そのジャンルだけ）
+export async function countPastItems(grade: Grade, type: QuestionType, genre?: PassageGenre): Promise<number> {
+  let count = 0;
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: "gsi1",
+        KeyConditionExpression: "gsi1pk = :pk",
+        FilterExpression: genre ? "#src = :past AND genre = :genre" : "#src = :past",
+        ExpressionAttributeNames: { "#src": "source" },
+        ExpressionAttributeValues: { ":pk": itemsIndexKey(grade, type, "approved"), ":past": "past", ...(genre ? { ":genre": genre } : {}) },
+        Select: "COUNT",
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    count += res.Count ?? 0;
+    startKey = res.LastEvaluatedKey;
+  } while (startKey);
+  return count;
+}
+
 // 会話文の長い会話のように、同じ形式の中でジャンルを絞って数える
 export async function countItemsWithGenre(grade: Grade, type: QuestionType, status: ItemStatus, genre: PassageGenre): Promise<number> {
   let count = 0;
@@ -132,12 +158,14 @@ export async function countItemsWithGenre(grade: Grade, type: QuestionType, stat
   return count;
 }
 
-// 生成時に重複を避けるため、既存問題（無効にしたものも含む）を新しい順に集める
+// 生成時に重複を避けるため、既存問題（無効にしたものも含む）を新しい順に集める。
+// 過去問は生成の指示に入れない（GEN-08）
 export async function recentItemsForDedup(grade: Grade, type: QuestionType, limit: number): Promise<Item[]> {
   const statuses: ItemStatus[] = ["approved", "review", "reported", "disabled"];
-  const lists = await Promise.all(statuses.map((s) => listItems(grade, type, s, limit)));
+  const lists = await Promise.all(statuses.map((s) => listItems(grade, type, s, limit + PAST_HEADROOM)));
   return lists
     .flat()
+    .filter((i) => i.source !== "past")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, limit);
 }

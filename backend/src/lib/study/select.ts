@@ -1,7 +1,7 @@
 import type { Item } from "../../../../shared/types";
 import type { QuestionState } from "./srs";
 
-function shuffle<T>(arr: T[], random: () => number): T[] {
+export function shuffle<T>(arr: T[], random: () => number): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -13,7 +13,7 @@ function shuffle<T>(arr: T[], random: () => number): T[] {
 // 出題する問題を選ぶ。優先順:
 // 1. 2周目以降: 前の周までに間違え、今の周ではまだ解いていない設問を含む問題
 // 2. まだ一度も解いていない問題
-// 3. 最後に解いてから最も日が経った問題
+// 3. 最後に解いてから最も日が経った問題（過去問は生徒ごとに1回だけ出すので、3には入れない）
 export function selectItems(params: {
   items: Item[];
   states: Map<string, QuestionState>;
@@ -36,7 +36,7 @@ export function selectItems(params: {
     }
     const isWeak = cycle >= 2 && qs.some((s) => s.wrongCycles.some((c) => c < cycle) && s.lastCycle < cycle);
     if (isWeak) weak.push(item);
-    else seen.push({ item, last: qs.map((s) => s.lastAnsweredAt).sort().at(-1)! });
+    else if (item.source !== "past") seen.push({ item, last: qs.map((s) => s.lastAnsweredAt).sort().at(-1)! });
   }
 
   const ordered = [

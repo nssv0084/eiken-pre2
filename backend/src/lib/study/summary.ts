@@ -6,6 +6,7 @@ import {
   type DailyStat,
   type QuestionType,
   type Settings,
+  type SourceStat,
   type TypeStat,
   type UserProfile,
 } from "../../../../shared/types";
@@ -23,8 +24,21 @@ const toTypeStats = (row: Record<string, unknown>) => {
   return stats;
 };
 
+// 過去問を入れる前の解答はすべてAI問題なので、AI問題は全体から過去問の分を引いて出す
+export function statsBySource(profile: UserProfile): Record<QuestionType, SourceStat> {
+  const raw = profile as unknown as Record<string, number | undefined>;
+  return Object.fromEntries(
+    QUESTION_TYPES.map((t) => {
+      const all = profile.stats[t] ?? { total: 0, correct: 0 };
+      const past = { total: raw[`past_${t}_total`] ?? 0, correct: raw[`past_${t}_correct`] ?? 0 };
+      return [t, { past, ai: { total: all.total - past.total, correct: all.correct - past.correct } }];
+    }),
+  ) as Record<QuestionType, SourceStat>;
+}
+
 export interface StudyStats {
   stats: Record<QuestionType, TypeStat>;
+  bySource: Record<QuestionType, SourceStat>;
   cycles: { cycle: number; stats: Record<QuestionType, TypeStat> }[];
   daily: DailyStat[];
   reviewQueue: number;
@@ -47,6 +61,7 @@ export async function statsForProfile(profile: UserProfile, today: string): Prom
   });
   return {
     stats: profile.stats,
+    bySource: statsBySource(profile),
     cycles: cycles.map((c) => ({ cycle: c.cycle as number, stats: toTypeStats(c) })),
     daily,
     reviewQueue,
