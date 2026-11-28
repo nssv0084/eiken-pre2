@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import { z } from "zod";
-import { buildForecast, deliverableCount, MAX_DIALOGUE_PER_JOB, MAX_PER_JOB, type ForecastKey } from "../../shared/stock";
+import { completedDays } from "../../shared/curriculum";
+import { buildForecast, countStock, MAX_DIALOGUE_PER_JOB, MAX_PER_JOB } from "../../shared/stock";
 import { MAX_PAST_EXPLANATIONS_PER_JOB, QUESTION_TYPES, type Item, type ItemStatus, type QuestionType } from "../../shared/types";
 import type { Caller } from "./lib/auth";
 import { hasExplanationDraft, needsPastExplanation } from "./lib/generation/past-explanations";
@@ -11,8 +12,6 @@ import {
   CALIBRATION_TARGET,
   canBeExemplar,
   countItems,
-  countItemsWithGenre,
-  countPastItems,
   getItem,
   getTeacherApprovedCount,
   incrementTeacherApproved,
@@ -25,6 +24,7 @@ import { createJob, listJobs, type GenerateJob } from "./lib/jobs";
 import { ESTIMATED_USD_PER_EXPLANATION, ESTIMATED_USD_PER_ITEM } from "./lib/pricing";
 import { listProfiles } from "./lib/profiles";
 import { getSettings } from "./lib/settings";
+import { loadQuestionStates } from "./lib/study/store";
 import { getUsageSummary } from "./lib/usage";
 
 const lambda = new LambdaClient({});
@@ -69,26 +69,23 @@ export async function getStock() {
       ]),
     ),
   );
-  const [students, settings, dialogue, pastCounts, pastDialogue] = await Promise.all([
+  const [students, settings, approved] = await Promise.all([
     listProfiles("student"),
     getSettings(),
-    countItemsWithGenre("pre2", "conversation", "approved", "dialogue"),
-    Promise.all(QUESTION_TYPES.map((t) => countPastItems("pre2", t))),
-    countPastItems("pre2", "conversation", "dialogue"),
+    Promise.all(QUESTION_TYPES.map((t) => listItems("pre2", t, "approved", 1000))),
   ]);
-  const past = Object.fromEntries(QUESTION_TYPES.map((t, i) => [t, pastCounts[i]])) as Record<ForecastKey, number>;
-  // 会話文の承認済みは短い会話と長い会話の合計なので、分けて見通す
-  past.dialogue = pastDialogue;
-  past.conversation -= pastDialogue;
-  const deliverable = Object.fromEntries(QUESTION_TYPES.map((t) => [t, deliverableCount(stock[t])])) as Record<ForecastKey, number>;
-  deliverable.dialogue = dialogue;
-  deliverable.conversation -= dialogue;
-  // 見通しはAI問題で計算する（STK-19）
-  for (const k of Object.keys(deliverable) as ForecastKey[]) deliverable[k] -= past[k];
+  // 基準（いちばん進んでいる生徒）がまだ出されていない問題を、解答の記録から数える（STK-19）
+  const lead = students.reduce<(typeof students)[number] | undefined>(
+    (a, b) => (!a || completedDays(b.progress) > completedDays(a.progress) ? b : a),
+    undefined,
+  );
+  const seen = lead ? new Set([...(await loadQuestionStates(lead.sub)).values()].map((s) => s.itemId)) : new Set<string>();
+  const { deliverable, remaining } = countStock(approved.flat(), seen);
   const forecast = buildForecast({
     grade: "pre2",
     deliverable,
-    past,
+    remaining,
+    pastRatio: settings.pastRatio,
     progresses: students.map((s) => s.progress),
     alertDays: settings.stockAlertDays,
   });

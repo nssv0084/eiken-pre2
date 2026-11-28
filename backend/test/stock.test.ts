@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildForecast, deliverableCount, MAX_PER_JOB, type ForecastKey } from "../../shared/stock";
+import { buildForecast, countStock, MAX_PER_JOB, type ForecastKey } from "../../shared/stock";
+import type { Item } from "../../shared/types";
 
 const stockOf = (s: Partial<Record<ForecastKey, number>>) => ({
   vocab: 0,
@@ -48,8 +49,9 @@ describe("在庫の見通し", () => {
   });
 
   it("[STK-06] 出題できるのは承認済みだけ", () => {
-    expect(deliverableCount({ approved: 142, review: 5, reported: 2, disabled: 45, pending: 1 })).toBe(142);
-    expect(deliverableCount({})).toBe(0);
+    const statuses = ["approved", "approved", "review", "reported", "disabled", "pending"] as const;
+    const items = statuses.map((status, i) => ({ id: `a${i}`, type: "vocab", status, source: "ai" }) as unknown as Item);
+    expect(countStock(items, new Set()).deliverable.vocab).toBe(2);
   });
 
   it("[STK-07] 2周目は前の周の問題を再利用せず、新しい問題だけで進める上限の見積りになる", () => {

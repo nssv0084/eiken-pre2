@@ -80,17 +80,25 @@ export async function listItems(
   status: ItemStatus,
   limit = 100,
 ): Promise<Item[]> {
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: "gsi1",
-      KeyConditionExpression: "gsi1pk = :pk",
-      ExpressionAttributeValues: { ":pk": itemsIndexKey(grade, type, status) },
-      ScanIndexForward: false,
-      Limit: limit,
-    }),
-  );
-  return (res.Items ?? []).map(({ pk: _pk, sk: _sk, gsi1pk: _g1, gsi1sk: _g2, ...item }) => item as Item);
+  // 1回の読み取りは1MBまでなので、limit 件に届くまで続きを読む
+  const rows: Record<string, unknown>[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: "gsi1",
+        KeyConditionExpression: "gsi1pk = :pk",
+        ExpressionAttributeValues: { ":pk": itemsIndexKey(grade, type, status) },
+        ScanIndexForward: false,
+        Limit: limit - rows.length,
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    rows.push(...(res.Items ?? []));
+    startKey = res.LastEvaluatedKey;
+  } while (startKey && rows.length < limit);
+  return rows.map(({ pk: _pk, sk: _sk, gsi1pk: _g1, gsi1sk: _g2, ...item }) => item as unknown as Item);
 }
 
 export async function countItems(grade: Grade, type: QuestionType, status: ItemStatus): Promise<number> {
@@ -115,51 +123,6 @@ export async function countItems(grade: Grade, type: QuestionType, status: ItemS
 
 // 過去問を除いたあとも limit 件残るよう、多めに読む（過去問は1形式あたり数十件）
 const PAST_HEADROOM = 100;
-
-// 承認済みのうち過去問の数（ジャンルを指定すれば、そのジャンルだけ）
-export async function countPastItems(grade: Grade, type: QuestionType, genre?: PassageGenre): Promise<number> {
-  let count = 0;
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const res = await ddb.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: "gsi1",
-        KeyConditionExpression: "gsi1pk = :pk",
-        FilterExpression: genre ? "#src = :past AND genre = :genre" : "#src = :past",
-        ExpressionAttributeNames: { "#src": "source" },
-        ExpressionAttributeValues: { ":pk": itemsIndexKey(grade, type, "approved"), ":past": "past", ...(genre ? { ":genre": genre } : {}) },
-        Select: "COUNT",
-        ExclusiveStartKey: startKey,
-      }),
-    );
-    count += res.Count ?? 0;
-    startKey = res.LastEvaluatedKey;
-  } while (startKey);
-  return count;
-}
-
-// 会話文の長い会話のように、同じ形式の中でジャンルを絞って数える
-export async function countItemsWithGenre(grade: Grade, type: QuestionType, status: ItemStatus, genre: PassageGenre): Promise<number> {
-  let count = 0;
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const res = await ddb.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: "gsi1",
-        KeyConditionExpression: "gsi1pk = :pk",
-        FilterExpression: "genre = :genre",
-        ExpressionAttributeValues: { ":pk": itemsIndexKey(grade, type, status), ":genre": genre },
-        Select: "COUNT",
-        ExclusiveStartKey: startKey,
-      }),
-    );
-    count += res.Count ?? 0;
-    startKey = res.LastEvaluatedKey;
-  } while (startKey);
-  return count;
-}
 
 // 生成時に重複を避けるため、既存問題（無効にしたものも含む）を新しい順に集める。
 // 過去問は生成の指示に入れない（GEN-08）

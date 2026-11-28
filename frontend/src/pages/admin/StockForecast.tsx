@@ -29,7 +29,7 @@ export function StockForecastCard({ forecast, leadName }: { forecast: Forecast |
       <p className="muted small">
         いちばん進んでいる{leadName ? ` ${leadName} さん` : "生徒"}（{forecast.lead.cycle}周目 {forecast.lead.day}日目）を基準に、毎日1日分ずつ進めた場合の数字です。
         {forecast.upperBound && " 2周目以降は前の周の問題の再利用を見込んでいないため、実際の不足はこれより少なくなります。"}
-        見通しはAI問題の在庫だけで、すべてAI問題で進める場合の数字です（過去問の分だけ、実際の不足は少なくなります）。
+        過去問は、その生徒がまだ出されていない分を、毎日の各形式の枠に設定の比率で使う前提で数えています。「足りない数」「作る数の目安」はAI問題の数です。
       </p>
       <div className="table-scroll">
         <table className="table">
@@ -37,7 +37,7 @@ export function StockForecastCard({ forecast, leadName }: { forecast: Forecast |
             <tr>
               <th>形式</th>
               <th>AI問題の在庫</th>
-              <th>過去問</th>
+              <th>まだ出していない過去問</th>
               <th>あと何日分</th>
               <th>足りない数</th>
               <th>作る数の目安</th>
