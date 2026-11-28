@@ -35,7 +35,8 @@
 - 過去問も出題単位（Item）として同じ形で持ち、`source` を `past` にする（AI問題は `ai`、手入力は `manual`）。`grade` は出題するカリキュラムの級（`pre2`）で、準2級プラスの過去問も `pre2` に入れる。
 - `past` に出どころを持つ: `examGrade`（`pre2` / `pre2plus`）、`examId`（例 `2026-2`）、`examDate`、`section`（大問。例 `1`、`2A`）、`numbers`（設問ごとの問題番号。`questions` と同じ順）。
 - itemId は `past-{examGrade}-{examId}-{最初の問題番号}` に固定し、取り込み直しても同じ項目を上書きする（GEN-16）。
-- 解説がない設問の `explanation` は空文字。
+- 解説がない設問の `explanation` は空文字。AIが作って講師の確認を待つ解説は `explanationDraft` に入れ、生徒には返さない。講師が付けたら `explanation` に移し、`explanationByAi: true` を付ける（GEN-17〜19）。
+- 解説の生成ジョブは、問題の生成ジョブと同じ `JOB#{jobId}` に `kind: "past-explanations"` で持つ。`approved` に下書きを作れた題数、`rejected` に作れなかった題数を入れる。
 - 生徒のプロフィールに、過去問だけの形式別の累計を `past_{形式}_total`・`past_{形式}_correct` として持つ（入れ子にしないので、前からあるプロフィールにも ADD で足せる）。AI問題の正答率は、形式別の累計（`stats`）から過去問の分を引いて出す（過去問を入れる前の解答はすべてAI問題のため）（DSH-05）。
 - 過去問のデータファイルはリポジトリに入れない。取り込みスクリプトにリポジトリの外のパスを渡す（NFR-08）。
 

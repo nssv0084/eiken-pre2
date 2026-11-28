@@ -33,8 +33,10 @@ const DIFFICULTY_LABELS: Record<number, string> = {
 function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const hasDraft = item.questions.some((q) => q.explanationDraft);
+  const [drafts, setDrafts] = useState(() => item.questions.map((q) => q.explanationDraft ?? ""));
 
-  const review = async (body: { status?: "approved" | "disabled"; exemplar?: boolean }) => {
+  const review = async (body: { status?: "approved" | "disabled"; exemplar?: boolean; explanations?: string[]; discardExplanations?: boolean }) => {
     setBusy(true);
     setError("");
     try {
@@ -81,9 +83,25 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
               </li>
             ))}
           </ol>
-          {q.explanation ? <p className="explanation">{q.explanation}</p> : <p className="muted small">解説なし</p>}
+          {hasDraft ? (
+            <label className="field">
+              <span className="small">AIが作った解説（直してから付けられます）</span>
+              <textarea
+                rows={6}
+                value={drafts[i]}
+                onChange={(e) => setDrafts(drafts.map((d, j) => (j === i ? e.target.value : d)))}
+              />
+            </label>
+          ) : q.explanation ? (
+            <p className="explanation">
+              {q.explanationByAi && <span className="badge subtle">AIによる解説</span>} {q.explanation}
+            </p>
+          ) : (
+            <p className="muted small">解説なし</p>
+          )}
         </div>
       ))}
+      {item.explanationNote && <p className="error small">AIからの注意: {item.explanationNote}</p>}
 
       <dl className="checks small">
         {item.difficulty !== undefined && (
@@ -130,6 +148,20 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
       </dl>
 
       {error && <p className="error small">{error}</p>}
+      {hasDraft ? (
+        <div className="row wrap">
+          <button
+            className="btn primary"
+            disabled={busy || drafts.some((d) => d.trim() === "")}
+            onClick={() => review({ explanations: drafts.map((d) => d.trim()) })}
+          >
+            この解説を付ける
+          </button>
+          <button className="btn" disabled={busy} onClick={() => review({ discardExplanations: true })}>
+            破棄する
+          </button>
+        </div>
+      ) : (
       <div className="row wrap">
         {(item.status !== "approved" || !item.reviewedBy) && (
           <button className="btn primary" disabled={busy} onClick={() => review({ status: "approved" })}>
@@ -147,13 +179,14 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
           </button>
         )}
       </div>
+      )}
     </article>
   );
 }
 
 export function Items() {
   const [type, setType] = useState<QuestionType>("vocab");
-  const [status, setStatus] = useState<ItemStatus>("review");
+  const [status, setStatus] = useState<ItemStatus | "explanation">("review");
   const [items, setItems] = useState<Item[]>();
   const [error, setError] = useState("");
 
@@ -181,12 +214,13 @@ export function Items() {
             </option>
           ))}
         </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value as ItemStatus)}>
+        <select value={status} onChange={(e) => setStatus(e.target.value as ItemStatus | "explanation")}>
           {STATUS_ORDER.map((s) => (
             <option key={s} value={s}>
               {STATUS_LABELS[s]}
             </option>
           ))}
+          <option value="explanation">過去問の解説の確認待ち</option>
         </select>
         <span className="muted small">新しい順に最大50件</span>
       </div>

@@ -42,3 +42,11 @@ export const ESTIMATED_USD_PER_ITEM = {
   cloze: 0.08,
   reading: 0.12,
 } as const;
+
+// 過去問の解説の見積もり用（1題あたり。検証はしないので生成1回分）
+export const ESTIMATED_USD_PER_EXPLANATION = {
+  vocab: 0.015,
+  conversation: 0.02,
+  cloze: 0.035,
+  reading: 0.05,
+} as const;

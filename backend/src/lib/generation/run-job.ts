@@ -13,6 +13,7 @@ import { checkItemLevel } from "../level/check";
 import { getJob, updateJob, type GenerateJob } from "../jobs";
 import { getSettings } from "../settings";
 import { getUsageSummary } from "../usage";
+import { runPastExplanationJob } from "./past-explanations";
 import { buildGenerationPrompt, TOPICS } from "./prompts";
 import { GenOutputSchema, shuffleChoices, validateGenItem, type GenItem } from "./schema";
 import { verifyItem } from "./verify";
@@ -70,6 +71,7 @@ export async function runJob(jobId: string): Promise<void> {
   const job = await getJob(jobId);
   if (!job || job.status !== "queued") return;
   await updateJob(jobId, { status: "running" });
+  if (job.kind === "past-explanations") return runPastExplanationJob(job);
 
   const settings = await getSettings();
   const counts = { approved: 0, review: 0, rejected: 0, usd: 0 };
