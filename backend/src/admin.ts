@@ -28,7 +28,7 @@ import { getUsageSummary } from "./lib/usage";
 
 const lambda = new LambdaClient({});
 
-const GenerateRequest = z
+export const GenerateRequest = z
   .object({
     kind: z.enum(["questions", "past-explanations"]).optional(),
     type: z.enum(QUESTION_TYPES),
@@ -46,7 +46,10 @@ const GenerateRequest = z
           : MAX_PER_JOB[r.type]),
     { message: "1回に作れる数を超えています" },
   )
-  .refine((r) => r.type !== "reading" || r.genre === "email" || r.genre === "explanation", { message: "長文の内容一致はジャンルを選んでください" })
+  // 過去問の解説はジャンルを選ばない（解説のない過去問をジャンルを問わず選ぶ）
+  .refine((r) => r.kind === "past-explanations" || r.type !== "reading" || r.genre === "email" || r.genre === "explanation", {
+    message: "長文の内容一致はジャンルを選んでください",
+  })
   .refine((r) => r.genre !== "dialogue" || r.type === "conversation", { message: "長い会話は会話文でだけ選べます" });
 
 export async function getStock() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../shared/types";
-import { resolveExplanationDrafts } from "../src/admin";
+import { GenerateRequest, resolveExplanationDrafts } from "../src/admin";
 import {
   applyDrafts,
   buildPastExplanationPrompt,
@@ -63,6 +63,15 @@ describe("過去問の解説の生成", () => {
     expect(prompt).toContain("正解: she sang");
     expect(PAST_EXPLANATION_SYSTEM).toContain(EXPLANATION_RULES);
     expect(GENERATION_SYSTEM).toContain(EXPLANATION_RULES);
+  });
+
+  it("[GEN-18] 形式と題数だけで生成を始められる（長文の内容一致でもジャンルは選ばない）", () => {
+    for (const type of ["vocab", "conversation", "cloze", "reading"] as const) {
+      expect(GenerateRequest.safeParse({ kind: "past-explanations", type, count: 30 }).success).toBe(true);
+    }
+    expect(GenerateRequest.safeParse({ kind: "past-explanations", type: "reading", count: 31 }).success).toBe(false);
+    // 問題の生成では、これまでどおりジャンルが要る
+    expect(GenerateRequest.safeParse({ type: "reading", count: 1 }).success).toBe(false);
   });
 
   it("[GEN-17] 確認前の下書きは生徒に渡す問題に含めない", () => {
