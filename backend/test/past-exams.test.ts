@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildForecast } from "../../shared/stock";
+import { splitSlot } from "../../shared/mix";
+import { buildForecast, countStock } from "../../shared/stock";
 import { DEFAULT_SETTINGS, sourceLabel, type Item, type UserProfile } from "../../shared/types";
 import { convertPastExam, mergeReimport, PastExamFile } from "../src/lib/past-exams";
-import { selectMixed, splitSlot } from "../src/lib/study/mix";
+import { selectMixed } from "../src/lib/study/mix";
 import { selectItems } from "../src/lib/study/select";
 import type { QuestionState } from "../src/lib/study/srs";
 import { statsBySource } from "../src/lib/study/summary";
@@ -188,17 +189,43 @@ describe("[DSH-05] 出どころ別の正答率", () => {
   });
 });
 
-describe("[STK-19] 在庫の見通し", () => {
-  it("過去問の数を並べて出し、見通しはAI問題の数で計算する", () => {
-    const zero = { vocab: 0, conversation: 0, dialogue: 0, cloze: 0, reading: 0 };
-    const f = buildForecast({
+describe("[STK-19] 在庫の見通しに過去問を入れる", () => {
+  const zero = { vocab: 0, conversation: 0, dialogue: 0, cloze: 0, reading: 0 };
+  const vocabForecast = (ai: number, past: number, day = 1) =>
+    buildForecast({
       grade: "pre2",
-      deliverable: { ...zero, vocab: 30 },
-      past: { ...zero, vocab: 45 },
-      progresses: [{ cycle: 1, day: 1 }],
+      deliverable: { ...zero, vocab: ai },
+      remaining: { ai: { ...zero, vocab: ai }, past: { ...zero, vocab: past } },
+      progresses: [{ cycle: 1, day }],
       alertDays: 7,
-    })!;
-    const vocab = f.items.find((i) => i.type === "vocab")!;
-    expect(vocab).toMatchObject({ deliverable: 30, past: 45, daysLeft: 2 });
+    })!.items.find((i) => i.type === "vocab")!;
+
+  it("過去問を毎日の枠の半分に使う分、AI問題が長くもつ", () => {
+    // 1〜10日目は語彙15問（過去問8・AI問題7）。AI問題30・過去問45なら、5日目は過去問で埋めて、6日目で足りなくなる
+    expect(vocabForecast(30, 45)).toMatchObject({ deliverable: 30, past: 45, daysLeft: 5, shortage: 339 - 75 });
+    // 過去問を入れないと2日分しかもたない
+    expect(vocabForecast(30, 0).daysLeft).toBe(2);
+  });
+
+  it("AI問題がなくなっても、まだ出していない過去問で埋める（CUR-10）", () => {
+    expect(vocabForecast(0, 45).daysLeft).toBe(3);
+  });
+
+  it("基準の生徒がすでに出された問題は数えず、長い会話は会話文と分けて数える", () => {
+    const item = (id: string, o: Partial<Item>) => ({ id, type: "vocab", status: "approved", source: "ai", ...o }) as Item;
+    const { deliverable, remaining } = countStock(
+      [
+        item("a1", {}),
+        item("a2", {}),
+        item("p1", { source: "past" }),
+        item("p2", { source: "past" }),
+        item("p3", { source: "past", status: "disabled" }),
+        item("d1", { type: "conversation", genre: "dialogue", source: "past" }),
+      ],
+      new Set(["a1", "p1"]),
+    );
+    expect(deliverable.vocab).toBe(2);
+    expect(remaining.ai.vocab).toBe(1);
+    expect(remaining.past).toMatchObject({ vocab: 1, dialogue: 1, conversation: 0 });
   });
 });

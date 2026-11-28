@@ -1,13 +1,7 @@
+import { splitSlot } from "../../../../shared/mix";
 import type { Item, Settings } from "../../../../shared/types";
 import { selectItems, shuffle } from "./select";
 import type { QuestionState } from "./srs";
-
-// 枠の数を過去問とAI問題に分ける。半々で奇数なら過去問を1問多くする
-export function splitSlot(count: number, settings: Pick<Settings, "pastRatio" | "pre2plusShare">) {
-  const past = Math.min(count, Math.round(count * settings.pastRatio));
-  const pre2plus = Math.floor(past * settings.pre2plusShare + 1e-9);
-  return { past, pre2plus, ai: count - past };
-}
 
 // 1つの枠の問題を、過去問（準2級・準2級プラス）とAI問題から選ぶ。足りない側はもう片方で埋める
 export function selectMixed(params: {
