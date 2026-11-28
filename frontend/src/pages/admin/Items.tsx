@@ -30,11 +30,18 @@ const DIFFICULTY_LABELS: Record<number, string> = {
   5: "5 難しすぎる",
 };
 
-function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => void }) {
+const hasDraft = (item: Item) => item.questions.some((q) => q.explanationDraft);
+
+function ItemCard({ item, onChange, onEdit }: { item: Item; onChange: (item: Item) => void; onEdit: (id: string, editing: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const hasDraft = item.questions.some((q) => q.explanationDraft);
+  const drafted = hasDraft(item);
   const [drafts, setDrafts] = useState(() => item.questions.map((q) => q.explanationDraft ?? ""));
+  const editDraft = (i: number, text: string) => {
+    const next = drafts.map((d, j) => (j === i ? text : d));
+    setDrafts(next);
+    onEdit(item.id, next.some((d, j) => d !== (item.questions[j].explanationDraft ?? "")));
+  };
 
   const review = async (body: { status?: "approved" | "disabled"; exemplar?: boolean; explanations?: string[]; discardExplanations?: boolean }) => {
     setBusy(true);
@@ -83,14 +90,10 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
               </li>
             ))}
           </ol>
-          {hasDraft ? (
+          {drafted ? (
             <label className="field">
               <span className="small">AIが作った解説（直してから付けられます）</span>
-              <textarea
-                rows={6}
-                value={drafts[i]}
-                onChange={(e) => setDrafts(drafts.map((d, j) => (j === i ? e.target.value : d)))}
-              />
+              <textarea rows={6} value={drafts[i]} onChange={(e) => editDraft(i, e.target.value)} />
             </label>
           ) : q.explanation ? (
             <p className="explanation">
@@ -148,7 +151,7 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
       </dl>
 
       {error && <p className="error small">{error}</p>}
-      {hasDraft ? (
+      {drafted ? (
         <div className="row wrap">
           <button
             className="btn primary"
@@ -189,16 +192,59 @@ export function Items() {
   const [status, setStatus] = useState<ItemStatus | "explanation">("review");
   const [items, setItems] = useState<Item[]>();
   const [error, setError] = useState("");
+  // 画面で解説を直している途中の題。まとめて付けるときは除く
+  const [editing, setEditing] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState("");
 
   useEffect(() => {
     setItems(undefined);
     setError("");
+    setEditing(new Set());
+    setBulkMessage("");
     api<{ items: Item[] }>("GET", `/admin/items?type=${type}&status=${status}`)
       .then((r) => setItems(r.items))
       .catch((e: Error) => setError(e.message));
   }, [type, status]);
 
   const replace = (updated: Item) => setItems((prev) => prev?.map((i) => (i.id === updated.id ? updated : i)));
+  const markEditing = (id: string, on: boolean) =>
+    setEditing((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const drafts = items?.filter(hasDraft) ?? [];
+  const bulkTargets = drafts.filter((i) => !editing.has(i.id));
+  const skipped = drafts.length - bulkTargets.length;
+
+  const attachAll = async () => {
+    const note = skipped > 0 ? `\n直している途中の${skipped}題は付けません（個別に「この解説を付ける」を押してください）。` : "";
+    if (!window.confirm(`表示中の${bulkTargets.length}題に、AIが作った解説をそのまま付けます。${note}`)) return;
+    setBulkBusy(true);
+    setBulkMessage("");
+    let done = 0;
+    const failed: string[] = [];
+    // 1題ずつ順に送る（途中で失敗しても、ほかの題は付ける）
+    for (const item of bulkTargets) {
+      try {
+        const explanations = item.questions.map((q) => q.explanationDraft ?? "");
+        const res = await api<{ item: Item }>("PUT", `/admin/items/${item.id}`, { explanations });
+        replace(res.item);
+        done++;
+      } catch (e) {
+        failed.push(`${item.past ? sourceLabel(item, 0) : item.id}: ${(e as Error).message}`);
+      }
+    }
+    setBulkBusy(false);
+    setBulkMessage(
+      [`${done}題に解説を付けました。`, skipped > 0 ? `直している途中の${skipped}題は残しています。` : "", ...failed.map((f) => `付けられなかった題 ${f}`)]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  };
 
   return (
     <main className="page wide stack">
@@ -224,10 +270,21 @@ export function Items() {
         </select>
         <span className="muted small">新しい順に最大50件</span>
       </div>
+      {status === "explanation" && drafts.length > 0 && (
+        <div className="card row between wrap">
+          <span className="small">
+            確認待ちの下書き {drafts.length}題{skipped > 0 && `（うち直している途中 ${skipped}題）`}
+          </span>
+          <button className="btn primary" disabled={bulkBusy || bulkTargets.length === 0} onClick={attachAll}>
+            {bulkBusy ? "付けています…" : `表示中の${bulkTargets.length}題をまとめて付ける`}
+          </button>
+        </div>
+      )}
+      {bulkMessage && <p className="card notice small" style={{ whiteSpace: "pre-line" }}>{bulkMessage}</p>}
       {error && <p className="error">{error}</p>}
       {!items && !error && <p className="muted">読み込み中…</p>}
       {items?.length === 0 && <p className="muted">該当する問題はありません</p>}
-      {items?.map((item) => <ItemCard key={item.id} item={item} onChange={replace} />)}
+      {items?.map((item) => <ItemCard key={item.id} item={item} onChange={replace} onEdit={markEditing} />)}
     </main>
   );
 }
