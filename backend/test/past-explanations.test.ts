@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../shared/types";
-import { resolveExplanationDrafts } from "../src/admin";
+import { GenerateRequest, resolveExplanationDrafts } from "../src/admin";
 import {
   applyDrafts,
   buildPastExplanationPrompt,
   hasExplanationDraft,
   needsPastExplanation,
   PAST_EXPLANATION_SYSTEM,
+  PAST_EXPLANATION_TIME_LIMIT_MS,
+  pastExplanationJobNote,
 } from "../src/lib/generation/past-explanations";
+import { canBeExemplar } from "../src/lib/items";
 import { EXPLANATION_RULES, GENERATION_SYSTEM } from "../src/lib/generation/prompts";
 import { toPublicItem } from "../src/lib/study/session";
 
@@ -63,6 +66,27 @@ describe("過去問の解説の生成", () => {
     expect(prompt).toContain("正解: she sang");
     expect(PAST_EXPLANATION_SYSTEM).toContain(EXPLANATION_RULES);
     expect(GENERATION_SYSTEM).toContain(EXPLANATION_RULES);
+  });
+
+  it("[GEN-18] 形式と題数だけで生成を始められる（長文の内容一致でもジャンルは選ばない）", () => {
+    for (const type of ["vocab", "conversation", "cloze", "reading"] as const) {
+      expect(GenerateRequest.safeParse({ kind: "past-explanations", type, count: 30 }).success).toBe(true);
+    }
+    expect(GenerateRequest.safeParse({ kind: "past-explanations", type: "reading", count: 31 }).success).toBe(false);
+    // 問題の生成では、これまでどおりジャンルが要る
+    expect(GenerateRequest.safeParse({ type: "reading", count: 1 }).success).toBe(false);
+  });
+
+  it("[GEN-18] 12分を過ぎて止めたときと、題が足りなかったときは、生成の履歴に一言出す", () => {
+    expect(pastExplanationJobNote({ requested: 30, targets: 30, started: 30, timedOut: false })).toBeUndefined();
+    expect(pastExplanationJobNote({ requested: 30, targets: 8, started: 8, timedOut: false })).toBe("解説のない過去問は8題でした");
+    expect(pastExplanationJobNote({ requested: 30, targets: 30, started: 21, timedOut: true })).toMatch("21題で止めました");
+    expect(PAST_EXPLANATION_TIME_LIMIT_MS).toBeLessThan(15 * 60 * 1000);
+  });
+
+  it("[GEN-08] 過去問は見本にできない（見本はAI問題の生成の指示に入るため）", () => {
+    expect(canBeExemplar(pastItem())).toBe(false);
+    expect(canBeExemplar({ source: "ai" })).toBe(true);
   });
 
   it("[GEN-17] 確認前の下書きは生徒に渡す問題に含めない", () => {

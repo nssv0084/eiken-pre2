@@ -37,6 +37,9 @@ export async function incrementTeacherApproved(grade: Grade, type: QuestionType)
   );
 }
 
+// 見本はAI問題の生成の指示に入るので、過去問は見本にしない（GEN-08）
+export const canBeExemplar = (item: Pick<Item, "source">) => item.source !== "past";
+
 export async function setExemplar(item: Item, on: boolean): Promise<void> {
   const key = exemplarKey(item.grade, item.type, item.id);
   if (on) {
@@ -54,7 +57,7 @@ export async function listExemplars(grade: Grade, type: QuestionType): Promise<I
       ExpressionAttributeValues: { ":pk": `EXEMPLAR#${grade}#${type}` },
     }),
   );
-  return (res.Items ?? []).map((r) => r.item as Item);
+  return (res.Items ?? []).map((r) => r.item as Item).filter(canBeExemplar);
 }
 
 export async function putItem(item: Item): Promise<void> {
