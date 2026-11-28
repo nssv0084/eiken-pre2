@@ -7,7 +7,10 @@ import {
   hasExplanationDraft,
   needsPastExplanation,
   PAST_EXPLANATION_SYSTEM,
+  PAST_EXPLANATION_TIME_LIMIT_MS,
+  pastExplanationJobNote,
 } from "../src/lib/generation/past-explanations";
+import { canBeExemplar } from "../src/lib/items";
 import { EXPLANATION_RULES, GENERATION_SYSTEM } from "../src/lib/generation/prompts";
 import { toPublicItem } from "../src/lib/study/session";
 
@@ -72,6 +75,18 @@ describe("過去問の解説の生成", () => {
     expect(GenerateRequest.safeParse({ kind: "past-explanations", type: "reading", count: 31 }).success).toBe(false);
     // 問題の生成では、これまでどおりジャンルが要る
     expect(GenerateRequest.safeParse({ type: "reading", count: 1 }).success).toBe(false);
+  });
+
+  it("[GEN-18] 12分を過ぎて止めたときと、題が足りなかったときは、生成の履歴に一言出す", () => {
+    expect(pastExplanationJobNote({ requested: 30, targets: 30, started: 30, timedOut: false })).toBeUndefined();
+    expect(pastExplanationJobNote({ requested: 30, targets: 8, started: 8, timedOut: false })).toBe("解説のない過去問は8題でした");
+    expect(pastExplanationJobNote({ requested: 30, targets: 30, started: 21, timedOut: true })).toMatch("21題で止めました");
+    expect(PAST_EXPLANATION_TIME_LIMIT_MS).toBeLessThan(15 * 60 * 1000);
+  });
+
+  it("[GEN-08] 過去問は見本にできない（見本はAI問題の生成の指示に入るため）", () => {
+    expect(canBeExemplar(pastItem())).toBe(false);
+    expect(canBeExemplar({ source: "ai" })).toBe(true);
   });
 
   it("[GEN-17] 確認前の下書きは生徒に渡す問題に含めない", () => {

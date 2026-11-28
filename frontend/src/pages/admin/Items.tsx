@@ -163,12 +163,12 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
         </div>
       ) : (
       <div className="row wrap">
-        {(item.status !== "approved" || !item.reviewedBy) && (
+        {(item.status !== "approved" || (!item.reviewedBy && item.source !== "past")) && (
           <button className="btn primary" disabled={busy} onClick={() => review({ status: "approved" })}>
             承認する
           </button>
         )}
-        {item.status === "approved" && (
+        {item.status === "approved" && item.source !== "past" && (
           <button className="btn" disabled={busy} onClick={() => review({ exemplar: !item.exemplar })}>
             {item.exemplar ? "見本から外す" : "見本にする"}
           </button>

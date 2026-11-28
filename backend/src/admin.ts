@@ -9,6 +9,7 @@ import { hasExplanationDraft, needsPastExplanation } from "./lib/generation/past
 import { HttpError, parseBody } from "./lib/http";
 import {
   CALIBRATION_TARGET,
+  canBeExemplar,
   countItems,
   countItemsWithGenre,
   countPastItems,
@@ -129,6 +130,7 @@ export async function reviewItem(caller: Caller, event: APIGatewayProxyEventV2Wi
   const status = req.status ?? item.status;
   const exemplar = status === "disabled" ? false : (req.exemplar ?? item.exemplar ?? false);
   if (exemplar && status !== "approved") throw new HttpError(400, "見本にできるのは承認した問題だけです");
+  if (exemplar && !canBeExemplar(item)) throw new HttpError(400, "過去問は見本にできません");
 
   const updated = {
     ...resolveExplanationDrafts(item, req),

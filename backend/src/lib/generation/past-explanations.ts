@@ -8,6 +8,8 @@ import { getUsageSummary } from "../usage";
 import { EXPLANATION_RULES } from "./prompts";
 
 const CONCURRENCY = 3;
+// 生成の Lambda は15分で打ち切られるので、12分を過ぎたら新しい題に取りかからない
+export const PAST_EXPLANATION_TIME_LIMIT_MS = 12 * 60 * 1000;
 
 export const PastExplanationSchema = z.object({
   explanations: z.array(z.string()).describe("設問ごとの日本語の解説。設問と同じ数・同じ順"),
@@ -55,14 +57,27 @@ export function applyDrafts(item: Item, out: z.infer<typeof PastExplanationSchem
   };
 }
 
+// 生成の履歴に出す一言。題が足りなかった・時間で止めたときだけ返す
+export function pastExplanationJobNote(p: { requested: number; targets: number; started: number; timedOut: boolean }): string | undefined {
+  if (p.timedOut) return `時間の都合で${p.started}題で止めました。続きはもう一度作ってください`;
+  if (p.targets < p.requested) return `解説のない過去問は${p.targets}題でした`;
+  return undefined;
+}
+
 export async function runPastExplanationJob(job: GenerateJob): Promise<void> {
   const settings = await getSettings();
   const counts = { approved: 0, review: 0, rejected: 0, usd: 0 };
   const targets = (await listItems(job.grade, job.type, "approved", 1000)).filter(needsPastExplanation).slice(0, job.count);
+  const deadline = Date.now() + PAST_EXPLANATION_TIME_LIMIT_MS;
+  let timedOut = false;
 
   let next = 0;
   const worker = async () => {
     while (next < targets.length) {
+      if (Date.now() > deadline) {
+        timedOut = true;
+        return;
+      }
       const target = targets[next++];
       const usage = await getUsageSummary(settings);
       if (!usage.canGenerate) throw new Error(`API 使用額が予算の上限（${usage.stopAtJpy}円）に達したため停止しました`);
@@ -98,7 +113,8 @@ export async function runPastExplanationJob(job: GenerateJob): Promise<void> {
 
   try {
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, worker));
-    await updateJob(job.id, { ...counts, status: "done", ...(targets.length < job.count ? { error: `解説のない過去問は${targets.length}題でした` } : {}) });
+    const note = pastExplanationJobNote({ requested: job.count, targets: targets.length, started: next, timedOut });
+    await updateJob(job.id, { ...counts, status: "done", ...(note ? { error: note } : {}) });
   } catch (e) {
     console.error(e);
     await updateJob(job.id, { ...counts, status: "error", error: (e as Error).message });
