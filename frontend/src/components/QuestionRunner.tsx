@@ -192,7 +192,11 @@ export function QuestionRunner({ title, entries, items, context, assignmentId, a
                   )}
                 </span>
               </div>
-              {result.explanation && <p className="explanation">{result.explanation}</p>}
+              {result.explanation && (
+                <p className="explanation">
+                  {result.explanationByAi && <span className="badge subtle">AIによる解説</span>} {result.explanation}
+                </p>
+              )}
               <p className="muted small" style={{ margin: 0 }}>
                 {result.sourceLabel}
               </p>

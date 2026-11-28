@@ -17,6 +17,84 @@ interface UsageResponse {
   maxPerJob: Record<QuestionType, number>;
   maxDialoguePerJob: number;
   models: { generation: string; verification: string };
+  pastExplanations: Record<QuestionType, { missing: number; drafted: number }>;
+  estimatedUsdPerExplanation: Record<QuestionType, number>;
+  maxPastExplanationsPerJob: number;
+}
+
+function PastExplanationForm({ usage, onStarted }: { usage: UsageResponse; onStarted: () => Promise<void> }) {
+  const [type, setType] = useState<QuestionType>("vocab");
+  const [count, setCount] = useState(5);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const missing = usage.pastExplanations[type].missing;
+  const max = Math.min(usage.maxPastExplanationsPerJob, missing);
+  const safeCount = Math.min(Math.max(1, count), Math.max(1, max));
+  const estimateJpy = Math.ceil(usage.estimatedUsdPerExplanation[type] * safeCount * usage.usdJpy);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await api("POST", "/admin/generate", { kind: "past-explanations", type, count: safeCount });
+      setMessage("解説の生成を開始しました。できたものは問題一覧の「過去問の解説の確認待ち」で確認してください。");
+      await onStarted();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="card stack" onSubmit={submit}>
+      <h2>過去問の解説を作る</h2>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>形式</th>
+            <th>解説のない過去問</th>
+            <th>確認待ちの下書き</th>
+          </tr>
+        </thead>
+        <tbody>
+          {QUESTION_TYPES.map((t) => (
+            <tr key={t}>
+              <td>{QUESTION_TYPE_LABELS[t]}</td>
+              <td>{usage.pastExplanations[t].missing}題</td>
+              <td>{usage.pastExplanations[t].drafted}題</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">作った解説は、講師が確認して付けるまで生徒には見せません。付けた解説には「AIによる解説」と表示されます。</p>
+      <div className="grid-2">
+        <label className="field">
+          <span>形式</span>
+          <select value={type} onChange={(e) => setType(e.target.value as QuestionType)}>
+            {QUESTION_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {QUESTION_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>題数（1回に{usage.maxPastExplanationsPerJob}題まで）</span>
+          <input type="number" min={1} max={Math.max(1, max)} value={count} onChange={(e) => setCount(Number(e.target.value))} />
+        </label>
+      </div>
+      <p className="muted small">費用の目安: 約{estimateJpy.toLocaleString()}円</p>
+      {message && <p>{message}</p>}
+      {error && <p className="error">{error}</p>}
+      <button className="btn primary" disabled={busy || missing === 0 || !usage.usage.canGenerate}>
+        解説を作る
+      </button>
+    </form>
+  );
 }
 
 type Stock = Record<QuestionType, Partial<Record<ItemStatus, number>>>;
@@ -228,6 +306,8 @@ export function Generate() {
         </button>
       </form>
 
+      <PastExplanationForm usage={usage} onStarted={refresh} />
+
       <section className="card stack">
         <h2>生成の履歴</h2>
         {jobs.length === 0 ? (
@@ -249,6 +329,7 @@ export function Generate() {
                 <tr key={j.id}>
                   <td>{formatDateTime(j.createdAt)}</td>
                   <td>
+                    {j.kind === "past-explanations" && "過去問の解説 ・ "}
                     {QUESTION_TYPE_LABELS[j.type]}
                     {j.genre && `（${GENRE_LABELS[j.genre as keyof typeof GENRE_LABELS]}）`}
                     {j.topic && <div className="muted small">テーマ: {j.topic}</div>}

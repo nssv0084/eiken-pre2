@@ -31,6 +31,9 @@ export interface Question {
   choices: string[];
   answerIndex: number;
   explanation: string;
+  // 過去問の解説。AIが作って講師の確認を待つ下書き（生徒には返さない）
+  explanationDraft?: string;
+  explanationByAi?: boolean;
 }
 
 export interface Verification {
@@ -100,6 +103,8 @@ export interface Item {
   reports?: ItemReport[];
   // 生徒の正答率による見直しのメモ
   usageNote?: string;
+  // 過去問の解説を作ったAIから講師への注意（正解が合わないように見えるなど）
+  explanationNote?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -114,6 +119,7 @@ export interface AnswerResult {
   answerIndex: number;
   // 解説のない過去問では空文字
   explanation: string;
+  explanationByAi?: boolean;
   sourceLabel: string;
   dayCompleted?: boolean;
 }
@@ -237,8 +243,13 @@ export interface PushSubscriptionRecord {
 
 export type JobStatus = "queued" | "running" | "done" | "error";
 
+// 1回に解説を作れる過去問の題数
+export const MAX_PAST_EXPLANATIONS_PER_JOB = 30;
+
 export interface GenerateJob {
   id: string;
+  // 省略時は問題の生成
+  kind?: "questions" | "past-explanations";
   grade: Grade;
   type: QuestionType;
   genre?: PassageGenre;

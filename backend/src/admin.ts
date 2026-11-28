@@ -3,8 +3,9 @@ import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import { z } from "zod";
 import { buildForecast, deliverableCount, MAX_DIALOGUE_PER_JOB, MAX_PER_JOB, type ForecastKey } from "../../shared/stock";
-import { QUESTION_TYPES, type ItemStatus, type QuestionType } from "../../shared/types";
+import { MAX_PAST_EXPLANATIONS_PER_JOB, QUESTION_TYPES, type Item, type ItemStatus, type QuestionType } from "../../shared/types";
 import type { Caller } from "./lib/auth";
+import { hasExplanationDraft, needsPastExplanation } from "./lib/generation/past-explanations";
 import { HttpError, parseBody } from "./lib/http";
 import {
   CALIBRATION_TARGET,
@@ -20,7 +21,7 @@ import {
   setExemplar,
 } from "./lib/items";
 import { createJob, listJobs, type GenerateJob } from "./lib/jobs";
-import { ESTIMATED_USD_PER_ITEM } from "./lib/pricing";
+import { ESTIMATED_USD_PER_EXPLANATION, ESTIMATED_USD_PER_ITEM } from "./lib/pricing";
 import { listProfiles } from "./lib/profiles";
 import { getSettings } from "./lib/settings";
 import { getUsageSummary } from "./lib/usage";
@@ -29,14 +30,22 @@ const lambda = new LambdaClient({});
 
 const GenerateRequest = z
   .object({
+    kind: z.enum(["questions", "past-explanations"]).optional(),
     type: z.enum(QUESTION_TYPES),
     count: z.number().int().min(1),
     genre: z.enum(["email", "explanation", "dialogue"]).optional(),
     topic: z.string().trim().max(50).optional(),
   })
-  .refine((r) => r.count <= (r.type === "conversation" && r.genre === "dialogue" ? MAX_DIALOGUE_PER_JOB : MAX_PER_JOB[r.type]), {
-    message: "1回に作れる数を超えています",
-  })
+  .refine(
+    (r) =>
+      r.count <=
+      (r.kind === "past-explanations"
+        ? MAX_PAST_EXPLANATIONS_PER_JOB
+        : r.type === "conversation" && r.genre === "dialogue"
+          ? MAX_DIALOGUE_PER_JOB
+          : MAX_PER_JOB[r.type]),
+    { message: "1回に作れる数を超えています" },
+  )
   .refine((r) => r.type !== "reading" || r.genre === "email" || r.genre === "explanation", { message: "長文の内容一致はジャンルを選んでください" })
   .refine((r) => r.genre !== "dialogue" || r.type === "conversation", { message: "長い会話は会話文でだけ選べます" });
 
@@ -85,7 +94,25 @@ export async function getStock() {
 const ReviewRequest = z.object({
   status: z.enum(["approved", "disabled"]).optional(),
   exemplar: z.boolean().optional(),
+  // 過去問の解説の下書きを付ける（講師が直した文を含む）か、破棄する（GEN-19）
+  explanations: z.array(z.string().trim().min(1).max(2000)).optional(),
+  discardExplanations: z.boolean().optional(),
 });
+
+// 解説の下書きを付ける・破棄する。付けたものは「AIによる解説」として出す
+export function resolveExplanationDrafts(item: Item, req: { explanations?: string[]; discardExplanations?: boolean }): Item {
+  if (req.discardExplanations) {
+    return { ...item, explanationNote: undefined, questions: item.questions.map(({ explanationDraft: _d, ...q }) => q) };
+  }
+  if (!req.explanations) return item;
+  if (item.source !== "past" || !hasExplanationDraft(item)) throw new HttpError(400, "解説の下書きがありません");
+  if (req.explanations.length !== item.questions.length) throw new HttpError(400, "設問すべての解説を送ってください");
+  return {
+    ...item,
+    explanationNote: undefined,
+    questions: item.questions.map(({ explanationDraft: _d, ...q }, i) => ({ ...q, explanation: req.explanations![i], explanationByAi: true })),
+  };
+}
 
 export async function reviewItem(caller: Caller, event: APIGatewayProxyEventV2WithJWTAuthorizer) {
   const id = event.pathParameters?.id ?? "";
@@ -101,7 +128,7 @@ export async function reviewItem(caller: Caller, event: APIGatewayProxyEventV2Wi
   if (exemplar && status !== "approved") throw new HttpError(400, "見本にできるのは承認した問題だけです");
 
   const updated = {
-    ...item,
+    ...resolveExplanationDrafts(item, req),
     status,
     exemplar,
     reviewedBy: caller.username,
@@ -109,7 +136,8 @@ export async function reviewItem(caller: Caller, event: APIGatewayProxyEventV2Wi
     updatedAt: new Date().toISOString(),
   };
   await putItem(updated);
-  if (status === "approved" && !item.reviewedBy) await incrementTeacherApproved(item.grade, item.type);
+  // 講師の承認数はAI問題の難しさの基準合わせに使うので、過去問は数えない
+  if (status === "approved" && !item.reviewedBy && item.source !== "past") await incrementTeacherApproved(item.grade, item.type);
   if (exemplar !== (item.exemplar ?? false)) await setExemplar(updated, exemplar);
   return { item: updated };
 }
@@ -117,6 +145,10 @@ export async function reviewItem(caller: Caller, event: APIGatewayProxyEventV2Wi
 export async function getItems(event: APIGatewayProxyEventV2WithJWTAuthorizer) {
   const q = event.queryStringParameters ?? {};
   const type = z.enum(QUESTION_TYPES).safeParse(q.type);
+  // 過去問の解説の確認待ち（GEN-19）。過去問は出題中のまま下書きを持つので、出題中から絞り込む
+  if (type.success && q.status === "explanation") {
+    return { items: (await listItems("pre2", type.data, "approved", 1000)).filter(hasExplanationDraft).slice(0, 50) };
+  }
   const status = z.enum(ITEM_STATUSES as [ItemStatus, ...ItemStatus[]]).safeParse(q.status);
   if (!type.success || !status.success) throw new HttpError(400, "type と status を指定してください");
   return { items: await listItems("pre2", type.data, status.data, 50) };
@@ -131,12 +163,14 @@ export async function startGeneration(caller: Caller, event: APIGatewayProxyEven
   if (!usage.canGenerate) throw new HttpError(409, `API 使用額が予算の上限（${usage.stopAtJpy}円）に達しています`);
 
   const now = new Date().toISOString();
+  const explaining = req.kind === "past-explanations";
   const job: GenerateJob = {
     id: randomUUID(),
+    kind: explaining ? "past-explanations" : undefined,
     grade: "pre2",
     type: req.type,
-    genre: req.type === "reading" || (req.type === "conversation" && req.genre === "dialogue") ? req.genre : undefined,
-    topic: req.topic || undefined,
+    genre: !explaining && (req.type === "reading" || (req.type === "conversation" && req.genre === "dialogue")) ? req.genre : undefined,
+    topic: explaining ? undefined : req.topic || undefined,
     count: req.count,
     status: "queued",
     approved: 0,
@@ -162,9 +196,23 @@ export async function getJobs() {
   return { jobs: await listJobs(20) };
 }
 
+// 形式ごとの、解説のない過去問と確認待ちの下書きの題数（GEN-18）
+async function pastExplanationCounts() {
+  const lists = await Promise.all(QUESTION_TYPES.map((t) => listItems("pre2", t, "approved", 1000)));
+  return Object.fromEntries(
+    QUESTION_TYPES.map((t, i) => [
+      t,
+      { missing: lists[i].filter(needsPastExplanation).length, drafted: lists[i].filter((it) => it.source === "past" && hasExplanationDraft(it)).length },
+    ]),
+  ) as Record<QuestionType, { missing: number; drafted: number }>;
+}
+
 export async function getUsage() {
   const settings = await getSettings();
   return {
+    pastExplanations: await pastExplanationCounts(),
+    estimatedUsdPerExplanation: ESTIMATED_USD_PER_EXPLANATION,
+    maxPastExplanationsPerJob: MAX_PAST_EXPLANATIONS_PER_JOB,
     usage: await getUsageSummary(settings),
     usdJpy: settings.usdJpy,
     estimatedUsdPerItem: ESTIMATED_USD_PER_ITEM,

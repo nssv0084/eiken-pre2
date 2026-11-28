@@ -140,6 +140,7 @@ export async function submitAnswer(caller: Caller, event: APIGatewayProxyEventV2
     correct,
     answerIndex: question.answerIndex,
     explanation: question.explanation,
+    explanationByAi: question.explanationByAi,
     sourceLabel: sourceLabel(item, item.questions.indexOf(question)),
     dayCompleted,
   };
