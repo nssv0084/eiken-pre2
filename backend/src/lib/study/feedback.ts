@@ -30,7 +30,8 @@ export async function recordItemUsage(item: Item, correct: boolean): Promise<voi
   );
   const stats = res.Attributes ?? {};
   const note = usageFlag(stats.attempts as number, stats.correct as number);
-  if (!note || stats.flaggedAt || item.status !== "approved") return;
+  // 過去問は正解が公式のものなので、正答率で確認待ちには回さない
+  if (!note || stats.flaggedAt || item.status !== "approved" || item.source === "past") return;
 
   await ddb.send(
     new UpdateCommand({

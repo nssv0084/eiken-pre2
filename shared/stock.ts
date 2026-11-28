@@ -16,7 +16,10 @@ const BUFFER_PERCENT = 10;
 
 export interface TypeForecast {
   type: ForecastKey;
+  // AI問題（手入力を含む）の出題できる数。見通しはこの数で計算する
   deliverable: number;
+  // 出題できる過去問の数（表示だけ。出し終えた後はAI問題で埋めるので見通しには入れない）
+  past: number;
   // 毎日1日分ずつ進めたとき、在庫で足りる日数。現在の周の終わりまで足りるなら null
   daysLeft: number | null;
   // 現在の周の終わりまでに足りない数
@@ -47,10 +50,11 @@ function dayDemand(grade: Grade, dayIndex: number): Record<ForecastKey, number> 
 export function buildForecast(params: {
   grade: Grade;
   deliverable: Record<ForecastKey, number>;
+  past?: Record<ForecastKey, number>;
   progresses: CurriculumProgress[];
   alertDays: number;
 }): Forecast | null {
-  const { grade, deliverable, progresses, alertDays } = params;
+  const { grade, deliverable, past, progresses, alertDays } = params;
   if (progresses.length === 0) return null;
 
   const lead = progresses.reduce((a, b) => (completedDays(b) > completedDays(a) ? b : a));
@@ -74,6 +78,7 @@ export function buildForecast(params: {
     return {
       type,
       deliverable: deliverable[type],
+      past: past?.[type] ?? 0,
       daysLeft,
       shortage,
       suggested,

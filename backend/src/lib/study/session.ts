@@ -12,8 +12,9 @@ import {
   type UserProfile,
 } from "../../../../shared/types";
 import { ddb, TABLE_NAME } from "../db";
+import { getSettings } from "../settings";
+import { selectMixed } from "./mix";
 import { poolForSlot } from "./pool";
-import { selectItems } from "./select";
 import { batchGetItems, dueReviews, listDeliverableItems, loadQuestionStates } from "./store";
 
 const GENRE_SUFFIX: Partial<Record<PassageGenre, string>> = { email: "（Eメール）", explanation: "（説明文）", dialogue: "（長い会話）" };
@@ -54,7 +55,7 @@ export async function getSession(sub: string, cycle: number, day: number): Promi
 export async function createSession(profile: UserProfile, today: string): Promise<SessionRecord> {
   const { cycle, day } = profile.progress;
   const plan = getDayPlan(profile.grade, day);
-  const states = await loadQuestionStates(profile.sub);
+  const [states, settings] = await Promise.all([loadQuestionStates(profile.sub), getSettings()]);
   const used = new Set<string>();
   const sets: StudySet[] = [];
   let shortage = false;
@@ -63,7 +64,7 @@ export async function createSession(profile: UserProfile, today: string): Promis
   for (const slot of plan.slots) {
     if (!pools.has(slot.type)) pools.set(slot.type, await listDeliverableItems(profile.grade, slot.type));
     const pool = poolForSlot(pools.get(slot.type)!, slot);
-    const chosen = selectItems({ items: pool, states, cycle, count: slot.count, exclude: used });
+    const chosen = selectMixed({ items: pool, states, cycle, count: slot.count, exclude: used, settings });
     if (chosen.length < slot.count) shortage = true;
     if (chosen.length === 0) continue;
     chosen.forEach((i) => used.add(i.id));

@@ -10,7 +10,7 @@ import {
   recordAssignmentAnswer,
   summarizeProgress,
 } from "./lib/assignments";
-import { isPassageType, QUESTION_TYPES, REPORT_REASONS, type AnswerResult, type UserProfile } from "../../shared/types";
+import { isPassageType, QUESTION_TYPES, REPORT_REASONS, sourceLabel, type AnswerResult, type UserProfile } from "../../shared/types";
 import type { Caller } from "./lib/auth";
 import { HttpError, parseBody } from "./lib/http";
 import { getItem } from "./lib/items";
@@ -121,7 +121,7 @@ export async function submitAnswer(caller: Caller, event: APIGatewayProxyEventV2
     nextQuestionState(prev, { questionId, itemId: item.id, type: item.type, correct, today, cycle, now }),
   );
   await putAnswerLog(profile.sub, { questionId, itemId: item.id, type: item.type, chosenIndex, correct, context, cycle, day, now });
-  const answersToday = await addAnswerStats(profile.sub, { date: today, cycle, type: item.type, correct, now });
+  const answersToday = await addAnswerStats(profile.sub, { date: today, cycle, type: item.type, correct, past: item.source === "past", now });
   // 復習は間違えた問題ばかりなので、問題ごとの正答率の集計には入れない
   if (context !== "review") await recordItemUsage(item, correct);
 
@@ -136,7 +136,13 @@ export async function submitAnswer(caller: Caller, event: APIGatewayProxyEventV2
     if (streak !== profile.streak) await updateProfile(profile.sub, { streak });
   }
 
-  return { correct, answerIndex: question.answerIndex, explanation: question.explanation, dayCompleted };
+  return {
+    correct,
+    answerIndex: question.answerIndex,
+    explanation: question.explanation,
+    sourceLabel: sourceLabel(item, item.questions.indexOf(question)),
+    dayCompleted,
+  };
 }
 
 // 今日のセットの解答を記録し、すべて解き終えたら次の日へ進める

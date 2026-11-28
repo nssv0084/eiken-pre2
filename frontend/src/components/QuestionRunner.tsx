@@ -192,7 +192,10 @@ export function QuestionRunner({ title, entries, items, context, assignmentId, a
                   )}
                 </span>
               </div>
-              <p className="explanation">{result.explanation}</p>
+              {result.explanation && <p className="explanation">{result.explanation}</p>}
+              <p className="muted small" style={{ margin: 0 }}>
+                {result.sourceLabel}
+              </p>
               <div className="row between">
                 {reported ? (
                   <span className="muted small">報告しました</span>

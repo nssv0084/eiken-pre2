@@ -53,6 +53,29 @@ export interface LevelCheck {
   tokens?: number;
 }
 
+export type ItemSource = "ai" | "manual" | "past";
+
+export const EXAM_GRADES = ["pre2", "pre2plus"] as const;
+export type ExamGrade = (typeof EXAM_GRADES)[number];
+export const EXAM_GRADE_LABELS: Record<ExamGrade, string> = { pre2: "準2級", pre2plus: "準2級プラス" };
+
+// 過去問の出どころ。numbers は questions と同じ順の問題番号
+export interface PastExamRef {
+  examGrade: ExamGrade;
+  examId: string;
+  examDate: string;
+  section: string;
+  numbers: number[];
+}
+
+// 例:「過去問 準2級 2026年度第2回 大問1 (3)」
+export function sourceLabel(item: Pick<Item, "source" | "past">, questionIndex: number): string {
+  if (item.source !== "past" || !item.past) return "AI問題";
+  const { examGrade, examId, section, numbers } = item.past;
+  const [year, round] = examId.split("-");
+  return `過去問 ${EXAM_GRADE_LABELS[examGrade]} ${year}年度第${round}回 大問${section} (${numbers[questionIndex]})`;
+}
+
 // 出題単位。語彙・会話文は設問1つ、長文型は本文1つに設問が複数
 export interface Item {
   id: string;
@@ -70,7 +93,8 @@ export interface Item {
   passage?: string;
   questions: Question[];
   topic?: string;
-  source: "ai" | "manual";
+  source: ItemSource;
+  past?: PastExamRef;
   model?: string;
   verification?: Verification;
   reports?: ItemReport[];
@@ -88,7 +112,9 @@ export type PublicItem = Pick<Item, "id" | "type" | "genre" | "title" | "passage
 export interface AnswerResult {
   correct: boolean;
   answerIndex: number;
+  // 解説のない過去問では空文字
   explanation: string;
+  sourceLabel: string;
   dayCompleted?: boolean;
 }
 
@@ -162,6 +188,11 @@ export interface DailyStat {
 export interface TypeStat {
   total: number;
   correct: number;
+}
+
+export interface SourceStat {
+  past: TypeStat;
+  ai: TypeStat;
 }
 
 export type Role = "teacher" | "student";
@@ -240,6 +271,10 @@ export interface Settings {
   spotCheckRate: number;
   generationModel: string;
   verificationModel: string;
+  // 各枠のうち過去問にする割合（0〜1）
+  pastRatio: number;
+  // 過去問の枠のうち準2級プラスにする割合（0〜1）
+  pre2plusShare: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -250,4 +285,6 @@ export const DEFAULT_SETTINGS: Settings = {
   spotCheckRate: 0.1,
   generationModel: "claude-opus-5-5",
   verificationModel: "claude-opus-5-5",
+  pastRatio: 0.5,
+  pre2plusShare: 0.3,
 };

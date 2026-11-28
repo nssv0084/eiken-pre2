@@ -3,6 +3,7 @@ import {
   QUESTION_TYPE_LABELS,
   QUESTION_TYPES,
   REPORT_REASON_LABELS,
+  sourceLabel,
   type Item,
   type ItemStatus,
   type QuestionType,
@@ -54,6 +55,7 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
           {item.topic} ・ {new Date(item.createdAt).toLocaleDateString("ja-JP")}
         </span>
         <span className="row">
+          {item.source === "past" && <span className="badge subtle">{sourceLabel(item, 0).replace(/ \(\d+\)$/, "")}</span>}
           {item.exemplar && <span className="badge">見本</span>}
           <span className="badge subtle">{STATUS_LABELS[item.status]}</span>
         </span>
@@ -69,6 +71,7 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
         <div key={q.id} className="stack-sm">
           <p className="stem">
             {item.questions.length > 1 && <strong>設問{i + 1}　</strong>}
+            {item.past && <span className="muted">({item.past.numbers[i]}) </span>}
             {q.stem}
           </p>
           <ol className="choices">
@@ -78,7 +81,7 @@ function ItemCard({ item, onChange }: { item: Item; onChange: (item: Item) => vo
               </li>
             ))}
           </ol>
-          <p className="explanation">{q.explanation}</p>
+          {q.explanation ? <p className="explanation">{q.explanation}</p> : <p className="muted small">解説なし</p>}
         </div>
       ))}
 
