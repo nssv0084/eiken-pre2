@@ -1,4 +1,4 @@
-// 100万トークンあたりの米ドル（Claude API の通常料金、2026-10 時点）
+// 100万トークンあたりの米ドル（Claude API の通常料金、2026-12 時点）
 interface Price {
   input: number;
   output: number;
@@ -7,6 +7,7 @@ interface Price {
 }
 
 const PRICES: Record<string, Price> = {
+  "claude-opus-5-6": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   "claude-opus-5": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   "claude-opus-4-8": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },

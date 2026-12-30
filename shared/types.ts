@@ -294,8 +294,8 @@ export const DEFAULT_SETTINGS: Settings = {
   inactiveAlertDays: 3,
   stockAlertDays: 7,
   spotCheckRate: 0.1,
-  generationModel: "claude-opus-5-5",
-  verificationModel: "claude-opus-5-5",
+  generationModel: "claude-opus-5-6",
+  verificationModel: "claude-opus-5-6",
   pastRatio: 0.5,
   pre2plusShare: 0.3,
 };

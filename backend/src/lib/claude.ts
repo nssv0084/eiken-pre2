@@ -46,6 +46,7 @@ export async function callStructured<S extends z.ZodType>(
 
   if (res.stop_reason === "refusal") throw new ClaudeOutputError(`応答が拒否されました（${res.stop_details?.category ?? "不明"}）`);
   if (res.stop_reason === "max_tokens") throw new ClaudeOutputError("応答が長すぎて途中で切れました");
+  if (res.stop_reason !== "end_turn") throw new ClaudeOutputError(`応答が途中で止まりました（${res.stop_reason}）`);
 
   const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
   let json: unknown;
