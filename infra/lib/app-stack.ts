@@ -107,12 +107,12 @@ export class AppStack extends Stack {
 
     const commonFnProps = {
       handler: "handler",
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 512,
       projectRoot: repoRoot,
       depsLockFilePath: path.join(repoRoot, "package-lock.json"),
-      bundling: { minify: true, sourceMap: true, target: "node22" },
+      bundling: { minify: true, sourceMap: true, target: "node24" },
     };
 
     const generatorFn = new NodejsFunction(this, "GeneratorFn", {
